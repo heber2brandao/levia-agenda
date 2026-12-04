@@ -34,6 +34,12 @@ class StatusInput(BaseModel):
     status: Literal["confirmed", "completed", "cancelled"]
 
 
+class PaymentInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    payment_status: Literal["not_required", "awaiting_deposit", "deposit_paid", "paid"]
+    paid_cents: int | None = Field(default=None, ge=0, le=9999999)
+
+
 class MoveInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
     starts_at: AwareDatetime
@@ -144,6 +150,10 @@ def book(data, tenant, session, source):
         session.add(
             ConsentEvent(tenant_id=tenant.id, client_id=client.id, allowed=True, source=source)
         )
+    price_cents = sum(s.price_cents for s in services)
+    deposit_percent = tenant.deposit_percent if (source == "public" and tenant.pix_key) else 0
+    deposit_cents = round(price_cents * deposit_percent / 100) if deposit_percent > 0 else 0
+    payment_status = "awaiting_deposit" if deposit_cents > 0 else "not_required"
     appointment = Occupancy(
         tenant_id=tenant.id,
         client_id=client.id,
@@ -155,7 +165,11 @@ def book(data, tenant, session, source):
         source=source,
         request_key=data.request_key,
         notification_email=str(data.email) if data.email else None,
-        price_cents=sum(s.price_cents for s in services),
+        price_cents=price_cents,
+        deposit_percent=deposit_percent,
+        deposit_cents=deposit_cents,
+        payment_status=payment_status,
+        paid_cents=0,
         services=[
             {
                 "id": str(s.id),
@@ -181,6 +195,11 @@ def appointment_output(item, client=None):
         "kind": item.kind,
         "status": "cancelled" if item.cancelled else item.status,
         "price_cents": item.price_cents,
+        "deposit_percent": item.deposit_percent,
+        "deposit_cents": item.deposit_cents,
+        "payment_status": item.payment_status,
+        "paid_cents": item.paid_cents,
+        "paid_at": item.paid_at,
         "services": item.services,
         "client_id": item.client_id,
         "client_name": client.name if client else "Bloqueio de horário",
@@ -260,6 +279,28 @@ def change_status(identifier: UUID, data: StatusInput, user: User, session: Tena
     session.flush()
     schedule_notifications(session, tenant, item, data.status)
     return {"status": item.status}
+
+
+@router.put("/appointments/{identifier}/payment")
+def change_payment(identifier: UUID, data: PaymentInput, user: User, session: TenantSession):
+    tenant = own_professional(user, session, lock=True)
+    item = owned_item(session, tenant, identifier)
+    if item.kind != "appointment":
+        raise HTTPException(422, "Bloqueios não possuem pagamento")
+    if item.cancelled:
+        raise HTTPException(409, "Agendamento cancelado")
+    item.payment_status = data.payment_status
+    if data.payment_status in ("not_required", "awaiting_deposit"):
+        item.paid_cents = 0
+        item.paid_at = None
+    elif data.payment_status == "deposit_paid":
+        item.paid_cents = data.paid_cents if data.paid_cents is not None else item.deposit_cents
+        item.paid_at = datetime.now(UTC)
+    else:
+        item.paid_cents = data.paid_cents if data.paid_cents is not None else item.price_cents
+        item.paid_at = datetime.now(UTC)
+    session.flush()
+    return appointment_output(item, session.get(Client, item.client_id))
 
 
 @router.put("/appointments/{identifier}/reschedule")
@@ -492,6 +533,7 @@ def public_profile(context: PublicContext):
         "timezone": tenant.timezone,
         "primary_color": tenant.primary_color,
         "background_color": tenant.background_color,
+        "deposit_percent": tenant.deposit_percent if tenant.pix_key else 0,
         "logo": "data:image/png;base64," + b64encode(tenant.logo_png).decode()
         if tenant.logo_png
         else None,
@@ -525,4 +567,11 @@ def public_book(data: BookingInput, context: PublicContext):
         "ends_at": item.ends_at,
         "price_cents": item.price_cents,
         "status": item.status,
+        "deposit_percent": item.deposit_percent,
+        "deposit_cents": item.deposit_cents,
+        "payment_status": item.payment_status,
+        "pix_key": tenant.pix_key if item.deposit_cents > 0 else None,
+        "pix_holder_name": tenant.pix_holder_name if item.deposit_cents > 0 else None,
+        "studio_name": tenant.studio_name,
+        "professional_phone": tenant.phone if item.deposit_cents > 0 else None,
     }

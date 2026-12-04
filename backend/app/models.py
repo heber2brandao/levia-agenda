@@ -31,6 +31,7 @@ class Professional(Base):
         CheckConstraint("primary_color ~ '^#[0-9a-fA-F]{6}$'", name="primary_color_hex"),
         CheckConstraint("background_color ~ '^#[0-9a-fA-F]{6}$'", name="background_color_hex"),
         CheckConstraint("logo_png IS NULL OR octet_length(logo_png) <= 270000", name="logo_size"),
+        CheckConstraint("deposit_percent BETWEEN 0 AND 100", name="professional_deposit_percent"),
         {"schema": "levia"},
     )
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -45,6 +46,9 @@ class Professional(Base):
     primary_color: Mapped[str] = mapped_column(String(7), default="#9a746d")
     background_color: Mapped[str] = mapped_column(String(7), default="#f7f3ef")
     monthly_email_limit: Mapped[int] = mapped_column(default=100, server_default="100")
+    deposit_percent: Mapped[int] = mapped_column(default=0, server_default="0")
+    pix_key: Mapped[str | None] = mapped_column(String(140))
+    pix_holder_name: Mapped[str | None] = mapped_column(String(100))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -103,6 +107,13 @@ class Occupancy(Base):
     __table_args__ = (
         CheckConstraint("starts_at < ends_at", name="positive_occupancy"),
         CheckConstraint("kind IN ('appointment','block')", name="occupancy_kind"),
+        CheckConstraint("deposit_percent BETWEEN 0 AND 100", name="occupancy_deposit_percent"),
+        CheckConstraint("deposit_cents >= 0", name="occupancy_deposit_cents"),
+        CheckConstraint(
+            "payment_status IN ('not_required','awaiting_deposit','deposit_paid','paid')",
+            name="occupancy_payment_status",
+        ),
+        CheckConstraint("paid_cents >= 0", name="occupancy_paid_cents"),
         Index("ix_occupancy_lookup", "tenant_id", "starts_at", "ends_at"),
         ForeignKeyConstraint(
             ["tenant_id", "client_id"], ["levia.clients.tenant_id", "levia.clients.id"]
@@ -121,6 +132,13 @@ class Occupancy(Base):
     client_id: Mapped[UUID | None]
     services: Mapped[list[dict]] = mapped_column(JSONB, default=list, server_default="[]")
     price_cents: Mapped[int] = mapped_column(default=0, server_default="0")
+    deposit_percent: Mapped[int] = mapped_column(default=0, server_default="0")
+    deposit_cents: Mapped[int] = mapped_column(default=0, server_default="0")
+    payment_status: Mapped[str] = mapped_column(
+        String(20), default="not_required", server_default="not_required"
+    )
+    paid_cents: Mapped[int] = mapped_column(default=0, server_default="0")
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending")
     source: Mapped[str] = mapped_column(String(10), default="manual", server_default="manual")
     request_key: Mapped[UUID | None]

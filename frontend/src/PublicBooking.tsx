@@ -11,6 +11,7 @@ type Space = {
   logo: string | null;
   primary_color: string;
   background_color: string;
+  deposit_percent?: number;
   services: Offer[];
 };
 export default function PublicBooking() {
@@ -65,6 +66,7 @@ export default function PublicBooking() {
         offers={space.services}
         zone={space.timezone}
         base={`/public/${tenant}`}
+        depositPercent={space.deposit_percent ?? 0}
       />
       <footer>Agendamento pelo Levia Agenda</footer>
     </main>

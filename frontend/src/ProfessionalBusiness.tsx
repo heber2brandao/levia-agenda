@@ -29,17 +29,31 @@ const labels: Record<string, string> = {
   completed: "Concluído",
   cancelled: "Cancelado",
 };
+const paymentLabels: Record<string, string> = {
+  not_required: "",
+  awaiting_deposit: "Aguardando sinal",
+  deposit_paid: "Sinal pago",
+  paid: "Pago integral",
+};
 function AppointmentRow({
   item,
   zone,
   act,
   move,
+  pay,
 }: {
   item: Appointment;
   zone: string;
   act?: (item: Appointment, status: string) => void;
   move?: (item: Appointment) => void;
+  pay?: (item: Appointment, payment_status: Appointment["payment_status"]) => void;
 }) {
+  const paymentText =
+    item.kind === "appointment" && item.payment_status && item.payment_status !== "not_required"
+      ? item.payment_status === "awaiting_deposit"
+        ? `Aguardando sinal de ${money(item.deposit_cents / 100)} (${item.deposit_percent}%)`
+        : `${paymentLabels[item.payment_status]}: ${money(item.paid_cents / 100)}`
+      : "";
   return (
     <div className="real-appointment">
       <div className="appointment">
@@ -55,6 +69,7 @@ function AppointmentRow({
             {item.kind === "appointment"
               ? `· ${money(item.price_cents / 100)}`
               : ""}
+            {paymentText ? ` · ${paymentText}` : ""}
           </small>
         </div>
         <span
@@ -63,34 +78,75 @@ function AppointmentRow({
           {labels[item.status]}
         </span>
       </div>
-      {act && !["completed", "cancelled"].includes(item.status) && (
+      {((act && !["completed", "cancelled"].includes(item.status)) ||
+        (pay && item.kind === "appointment" && item.status !== "cancelled")) && (
         <div className="actions">
-          {item.kind === "appointment" && (
+          {act && !["completed", "cancelled"].includes(item.status) && (
             <>
-              {item.status === "pending" && (
-                <Button
-                  variant="outline"
-                  onClick={() => act(item, "confirmed")}
-                >
-                  Confirmar
-                </Button>
+              {item.kind === "appointment" && (
+                <>
+                  {item.status === "pending" && (
+                    <Button
+                      variant="outline"
+                      onClick={() => act(item, "confirmed")}
+                    >
+                      Confirmar
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    disabled={new Date(item.starts_at) > new Date()}
+                    onClick={() => act(item, "completed")}
+                  >
+                    Concluir
+                  </Button>
+                  <Button variant="outline" onClick={() => move?.(item)}>
+                    Reagendar
+                  </Button>
+                </>
               )}
-              <Button
-                variant="outline"
-                disabled={new Date(item.starts_at) > new Date()}
-                onClick={() => act(item, "completed")}
-              >
-                Concluir
-              </Button>
-              <Button variant="outline" onClick={() => move?.(item)}>
-                Reagendar
+              <Button variant="ghost" onClick={() => act(item, "cancelled")}>
+                {item.kind === "block" ? "Liberar horário" : "Cancelar"}
               </Button>
             </>
           )}
-          <Button variant="ghost" onClick={() => act(item, "cancelled")}>
-            {item.kind === "block" ? "Liberar horário" : "Cancelar"}
-          </Button>
-          {item.phone && (
+          {pay && item.kind === "appointment" && item.status !== "cancelled" && (
+            <>
+              {item.deposit_cents > 0 &&
+                item.payment_status !== "deposit_paid" &&
+                item.payment_status !== "paid" && (
+                  <Button
+                    variant="outline"
+                    onClick={() => pay(item, "deposit_paid")}
+                  >
+                    Confirmar sinal
+                  </Button>
+                )}
+              {item.payment_status !== "paid" && (
+                <Button
+                  variant="outline"
+                  onClick={() => pay(item, "paid")}
+                >
+                  Marcar pago
+                </Button>
+              )}
+              {(item.payment_status === "deposit_paid" ||
+                item.payment_status === "paid") && (
+                <Button
+                  variant="ghost"
+                  onClick={() =>
+                    pay(
+                      item,
+                      item.deposit_cents > 0 ? "awaiting_deposit" : "not_required",
+                    )
+                  }
+                >
+                  Desfazer pagamento
+                </Button>
+              )}
+            </>
+          )}
+          {act && !["completed", "cancelled"].includes(item.status) && item.phone && (
             <a
               href={`https://wa.me/${item.phone.length <= 11 ? "55" : ""}${item.phone}?text=${encodeURIComponent(`Olá! Seu atendimento está marcado para ${dateLabel(localDay(zone, new Date(item.starts_at)))} às ${clock(item.starts_at, zone)}.`)}`}
               target="_blank"
@@ -351,7 +407,15 @@ export default function ProfessionalBusiness({
                     .map((i) => (
                       <div key={i.id}>
                         <p><strong>{localDay(zone, new Date(i.starts_at)) === addDays(day, 1) ? "Amanhã · " : ""}{dateLabel(localDay(zone, new Date(i.starts_at)))}</strong></p>
-                        <AppointmentRow item={i} zone={zone} />
+                        <AppointmentRow
+                          item={i}
+                          zone={zone}
+                          pay={(item, payment_status) =>
+                            void mutate(`/me/appointments/${item.id}/payment`, {
+                              payment_status,
+                            })
+                          }
+                        />
                       </div>
                     ))}
                   {!items.some((i) => i.kind === "appointment" && ["pending", "confirmed"].includes(i.status)) && (
@@ -552,6 +616,11 @@ export default function ProfessionalBusiness({
                               );
                           }}
                           move={setMoving}
+                          pay={(item, payment_status) =>
+                            void mutate(`/me/appointments/${item.id}/payment`, {
+                              payment_status,
+                            })
+                          }
                         />
                       ))}
                     {!items.some(
@@ -598,6 +667,27 @@ export default function ProfessionalBusiness({
                   <small>Inclui agendados e concluídos</small>
                 </CardContent>
               </Card>
+              <Card>
+                <CardContent className="stat">
+                  <span>Recebido no mês (Pix/pagamentos)</span>
+                  <strong>
+                    {money(
+                      items
+                        .filter(
+                          (i) =>
+                            i.kind === "appointment" &&
+                            i.status !== "cancelled" &&
+                            localDay(zone, new Date(i.starts_at)).slice(
+                              0,
+                              7,
+                            ) === day.slice(0, 7),
+                        )
+                        .reduce((n, i) => n + i.paid_cents, 0) / 100,
+                    )}
+                  </strong>
+                  <small>Pagamentos registrados manualmente</small>
+                </CardContent>
+              </Card>
             </div>
             <p className="notice">
               Faturamento por atendimentos concluídos; não é conciliação de
@@ -615,7 +705,15 @@ export default function ProfessionalBusiness({
                 <Card key={i.id}>
                   <CardContent>
                     <p>{dateLabel(localDay(zone, new Date(i.starts_at)))}</p>
-                    <AppointmentRow item={i} zone={zone} />
+                    <AppointmentRow
+                      item={i}
+                      zone={zone}
+                      pay={(item, payment_status) =>
+                        void mutate(`/me/appointments/${item.id}/payment`, {
+                          payment_status,
+                        })
+                      }
+                    />
                   </CardContent>
                 </Card>
               ))}

@@ -15,6 +15,9 @@ export type AccountProfile = {
   timezone: string;
   primary_color: string;
   background_color: string;
+  deposit_percent: number;
+  pix_key: string | null;
+  pix_holder_name: string | null;
   working_periods: WorkingPeriod[];
 };
 export const emptyProfile: AccountProfile = {
@@ -27,6 +30,9 @@ export const emptyProfile: AccountProfile = {
   timezone: "America/Cuiaba",
   primary_color: "#9a746d",
   background_color: "#f7f3ef",
+  deposit_percent: 0,
+  pix_key: null,
+  pix_holder_name: null,
   working_periods: [],
 };
 export class ApiError extends Error {
@@ -86,7 +92,7 @@ export async function profileRequest(
     const messages: Record<number, string> = {
       401: "Sua sessão expirou. Saia e entre novamente.",
       404: "Complete seu cadastro.",
-      422: "Confira telefone, especialidades e horários. Os períodos não podem se sobrepor.",
+      422: "Confira telefone, especialidades, horários e chave Pix (obrigatória quando há sinal).",
       429: "Muitas tentativas. Aguarde um minuto.",
       503: "O serviço está indisponível. Tente novamente mais tarde.",
     };

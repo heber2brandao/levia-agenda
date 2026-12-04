@@ -29,6 +29,9 @@ class ProfileInput(BaseModel):
     timezone: str = "America/Cuiaba"
     primary_color: str = Field(default="#9a746d", pattern=r"^#[0-9a-fA-F]{6}$")
     background_color: str = Field(default="#f7f3ef", pattern=r"^#[0-9a-fA-F]{6}$")
+    deposit_percent: int = Field(default=0, ge=0, le=100)
+    pix_key: str | None = Field(default=None, max_length=140)
+    pix_holder_name: str | None = Field(default=None, max_length=100)
     working_periods: list[WorkingPeriodInput] = Field(default_factory=list, max_length=28)
 
     @field_validator("specialties")
@@ -48,8 +51,15 @@ class ProfileInput(BaseModel):
             raise ValueError("Fuso horário inválido") from None
         return value
 
+    @field_validator("pix_key", "pix_holder_name")
+    @classmethod
+    def empty_to_none(cls, value):
+        return value or None
+
     @model_validator(mode="after")
     def non_overlapping_periods(self):
+        if self.deposit_percent > 0 and not self.pix_key:
+            raise ValueError("Informe sua chave Pix para cobrar sinal no agendamento")
         ordered = sorted(self.working_periods, key=lambda p: (p.weekday, p.starts_at))
         for previous, current in pairwise(ordered):
             if previous.weekday == current.weekday and previous.ends_at > current.starts_at:

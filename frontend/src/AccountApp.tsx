@@ -329,6 +329,47 @@ function ProfileForm({ session }: { session: Session }) {
             />
           </label>
         </div>
+        <h2>Sinal e Pix no agendamento</h2>
+        <p className="muted">
+          Defina um percentual de sinal para exibir na página pública e informar
+          sua chave Pix após a reserva. Use 0% para não exigir sinal.
+        </p>
+        <div className="form-grid">
+          <label className="field">
+            Percentual de sinal (%)
+            <Input
+              type="number"
+              min={0}
+              max={100}
+              value={profile.deposit_percent ?? 0}
+              onChange={(e) =>
+                update(
+                  "deposit_percent",
+                  Math.max(0, Math.min(100, Number(e.target.value) || 0)),
+                )
+              }
+            />
+          </label>
+          <label className="field">
+            Chave Pix {profile.deposit_percent > 0 ? "(obrigatória)" : "(opcional)"}
+            <Input
+              maxLength={140}
+              required={profile.deposit_percent > 0}
+              placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória"
+              value={profile.pix_key ?? ""}
+              onChange={(e) => update("pix_key", e.target.value || null)}
+            />
+          </label>
+          <label className="field">
+            Nome do titular Pix (opcional)
+            <Input
+              maxLength={100}
+              placeholder="Nome que aparece para a cliente"
+              value={profile.pix_holder_name ?? ""}
+              onChange={(e) => update("pix_holder_name", e.target.value || null)}
+            />
+          </label>
+        </div>
         <p className="muted">
           As cores ficam salvas no perfil. Upload permanente da logo e página
           pública real serão conectados nas próximas etapas.

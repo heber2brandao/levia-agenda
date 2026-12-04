@@ -5,6 +5,11 @@ export type Appointment = {
   kind: string;
   status: string;
   price_cents: number;
+  deposit_percent: number;
+  deposit_cents: number;
+  payment_status: "not_required" | "awaiting_deposit" | "deposit_paid" | "paid";
+  paid_cents: number;
+  paid_at: string | null;
   services: { id: string; name: string; duration_minutes: number }[];
   client_id: string | null;
   client_name: string;
