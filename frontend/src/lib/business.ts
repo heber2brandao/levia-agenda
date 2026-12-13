@@ -13,6 +13,7 @@ export type Appointment = {
   services: { id: string; name: string; duration_minutes: number }[];
   client_id: string | null;
   client_name: string;
+  external_source?: "google" | null;
   phone: string | null;
   return_date: string | null;
 };

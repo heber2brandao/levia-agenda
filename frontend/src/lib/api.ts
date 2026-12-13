@@ -18,6 +18,8 @@ export type AccountProfile = {
   deposit_percent: number;
   pix_key: string | null;
   pix_holder_name: string | null;
+  google_ical_url: string | null;
+  google_ical_synced_at?: string | null;
   working_periods: WorkingPeriod[];
 };
 export const emptyProfile: AccountProfile = {
@@ -33,6 +35,7 @@ export const emptyProfile: AccountProfile = {
   deposit_percent: 0,
   pix_key: null,
   pix_holder_name: null,
+  google_ical_url: null,
   working_periods: [],
 };
 export class ApiError extends Error {
@@ -82,7 +85,12 @@ export async function profileRequest(
     },
     body: profile
       ? JSON.stringify(profile, (key, value) =>
-          key === "logo" || key === "id" || key === "public_slug" ? undefined : value,
+          key === "logo" ||
+          key === "id" ||
+          key === "public_slug" ||
+          key === "google_ical_synced_at"
+            ? undefined
+            : value,
         )
       : undefined,
     signal,

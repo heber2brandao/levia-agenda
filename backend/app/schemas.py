@@ -1,9 +1,11 @@
-from datetime import time
+from datetime import datetime, time
 from itertools import pairwise
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+
+from app.google_ical import is_valid_google_ical_url
 
 
 class WorkingPeriodInput(BaseModel):
@@ -32,6 +34,7 @@ class ProfileInput(BaseModel):
     deposit_percent: int = Field(default=0, ge=0, le=100)
     pix_key: str | None = Field(default=None, max_length=140)
     pix_holder_name: str | None = Field(default=None, max_length=100)
+    google_ical_url: str | None = Field(default=None, max_length=500)
     working_periods: list[WorkingPeriodInput] = Field(default_factory=list, max_length=28)
 
     @field_validator("specialties")
@@ -51,10 +54,19 @@ class ProfileInput(BaseModel):
             raise ValueError("Fuso horário inválido") from None
         return value
 
-    @field_validator("pix_key", "pix_holder_name")
+    @field_validator("pix_key", "pix_holder_name", "google_ical_url")
     @classmethod
     def empty_to_none(cls, value):
         return value or None
+
+    @field_validator("google_ical_url")
+    @classmethod
+    def valid_google_ical(cls, value):
+        if value and not is_valid_google_ical_url(value):
+            raise ValueError(
+                "Informe o link iCal oficial do Google Agenda (https://calendar.google.com/calendar/ical/.../.ics)"
+            )
+        return value
 
     @model_validator(mode="after")
     def non_overlapping_periods(self):
@@ -71,3 +83,4 @@ class ProfileOutput(ProfileInput):
     id: UUID
     public_slug: str | None = None
     logo: str | None = None
+    google_ical_synced_at: datetime | None = None

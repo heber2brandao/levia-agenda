@@ -49,6 +49,8 @@ class Professional(Base):
     deposit_percent: Mapped[int] = mapped_column(default=0, server_default="0")
     pix_key: Mapped[str | None] = mapped_column(String(140))
     pix_holder_name: Mapped[str | None] = mapped_column(String(100))
+    google_ical_url: Mapped[str | None] = mapped_column(String(500))
+    google_ical_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
@@ -145,6 +147,8 @@ class Occupancy(Base):
     return_date: Mapped[date | None]
     notification_email: Mapped[str | None] = mapped_column(String(254))
     notification_version: Mapped[int] = mapped_column(default=0, server_default="0")
+    external_uid: Mapped[str | None] = mapped_column(String(255))
+    external_summary: Mapped[str | None] = mapped_column(String(120))
 
 
 class Client(Base):

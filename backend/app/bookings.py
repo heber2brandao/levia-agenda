@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import AwareDatetime, BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import func, select, text
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.availability import available_slots
 from app.catalog import AvailabilityInput, get_availability, own_professional
+from app.google_ical import maybe_sync_google_calendar, sync_google_calendar
 from app.models import Client, ConsentEvent, Occupancy, Professional, Service, WorkingPeriod
 from app.notifications import schedule_notifications
 from app.profiles import TenantSession, User
@@ -202,7 +204,8 @@ def appointment_output(item, client=None):
         "paid_at": item.paid_at,
         "services": item.services,
         "client_id": item.client_id,
-        "client_name": client.name if client else "Bloqueio de horário",
+        "client_name": client.name if client else (item.external_summary or "Bloqueio de horário"),
+        "external_source": "google" if item.external_uid else None,
         "phone": client.phone if client else None,
         "return_date": item.return_date,
     }
@@ -226,6 +229,7 @@ def list_appointments(
     tenant = own_professional(user, session)
     if not 0 <= (end - start).days <= 31:
         raise HTTPException(422, "Consulte até 31 dias por vez")
+    maybe_sync_google_calendar(session, tenant)
     zone = ZoneInfo(tenant.timezone)
     low, high = bounds(start, zone)[0], bounds(end, zone)[1]
     rows = session.execute(
@@ -316,6 +320,19 @@ def reschedule(identifier: UUID, data: MoveInput, user: User, session: TenantSes
     session.flush()
     schedule_notifications(session, tenant, item, "rescheduled")
     return appointment_output(item, session.get(Client, item.client_id))
+
+
+@router.post("/google-calendar/sync")
+def manual_google_sync(user: User, session: TenantSession):
+    tenant = own_professional(user, session, lock=True)
+    if not tenant.google_ical_url:
+        raise HTTPException(422, "Configure o link iCal do Google Agenda no seu perfil primeiro")
+    try:
+        return sync_google_calendar(session, tenant)
+    except httpx.HTTPError:
+        raise HTTPException(
+            502, "Não foi possível ler o Google Agenda. Confira o endereço secreto iCal."
+        ) from None
 
 
 @router.post("/blocks", status_code=201)
@@ -552,6 +569,7 @@ def public_profile(context: PublicContext):
 @public.post("/{tenant_id}/availability")
 def public_availability(data: AvailabilityInput, context: PublicContext):
     session, tenant = context
+    maybe_sync_google_calendar(session, tenant)
     return get_availability(data, tenant.owner_id, session)
 
 

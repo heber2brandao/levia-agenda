@@ -62,7 +62,9 @@ function AppointmentRow({
           <strong>{item.client_name}</strong>
           <span>
             {item.services.map((s) => s.name).join(" + ") ||
-              "Horário bloqueado"}
+              (item.external_source === "google"
+                ? "Importado do Google Agenda"
+                : "Horário bloqueado")}
           </span>
           <small>
             {clock(item.starts_at, zone)} – {clock(item.ends_at, zone)}{" "}
@@ -485,6 +487,16 @@ export default function ProfessionalBusiness({
                 >
                   Bloquear horário
                 </Button>
+                {profile.google_ical_url && (
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      void mutate("/me/google-calendar/sync", {}, "POST")
+                    }
+                  >
+                    Sincronizar Google Agenda
+                  </Button>
+                )}
               </>
             )}
           </div>

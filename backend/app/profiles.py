@@ -36,7 +36,14 @@ def profile_output(session: Session, professional: Professional) -> ProfileOutpu
         if professional.logo_png
         else None
     )
-    return ProfileOutput(id=professional.id, public_slug=professional.public_slug, **values, working_periods=periods, logo=logo)
+    return ProfileOutput(
+        id=professional.id,
+        public_slug=professional.public_slug,
+        google_ical_synced_at=professional.google_ical_synced_at,
+        **values,
+        working_periods=periods,
+        logo=logo,
+    )
 
 
 @router.get("", response_model=ProfileOutput)

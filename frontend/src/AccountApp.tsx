@@ -370,6 +370,52 @@ function ProfileForm({ session }: { session: Session }) {
             />
           </label>
         </div>
+        <h2>Sincronizar Google Agenda (opcional)</h2>
+        <p className="muted">
+          Traga seus compromissos do Google Agenda para bloquear automaticamente
+          esses horários no Levia e evitar conflitos no seu link público.
+        </p>
+        <details className="notice">
+          <summary>
+            <strong>Ver passo a passo de como copiar o link no Google Agenda</strong>
+          </summary>
+          <ol>
+            <li>
+              Acesse <strong>calendar.google.com</strong> no navegador (no
+              computador, ou no celular usando &ldquo;Para computador&rdquo;) e
+              entre com o seu Gmail.
+            </li>
+            <li>
+              No menu esquerdo, em <strong>Minhas agendas</strong>, clique nos{" "}
+              <strong>3 pontinhos (⋮)</strong> da sua agenda e abra{" "}
+              <strong>Configurações e compartilhamento</strong>.
+            </li>
+            <li>
+              Role até <strong>Integrar agenda</strong> e copie o{" "}
+              <strong>Endereço secreto no formato iCal</strong> (termina com{" "}
+              <code>.ics</code>).
+            </li>
+            <li>
+              Cole esse endereço no campo abaixo e clique em{" "}
+              <strong>Salvar</strong>.
+            </li>
+            <li>
+              Depois, vá em <strong>Agenda</strong> e clique em{" "}
+              <strong>Sincronizar Google Agenda</strong> na primeira vez (as
+              próximas atualizações acontecem automaticamente).
+            </li>
+          </ol>
+        </details>
+        <label className="field">
+          Link secreto iCal do Google Agenda (.ics)
+          <Input
+            type="url"
+            maxLength={500}
+            placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
+            value={profile.google_ical_url ?? ""}
+            onChange={(e) => update("google_ical_url", e.target.value || null)}
+          />
+        </label>
         <p className="muted">
           As cores ficam salvas no perfil. Upload permanente da logo e página
           pública real serão conectados nas próximas etapas.
