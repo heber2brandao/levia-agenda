@@ -448,7 +448,12 @@ function Login({
   recovering: boolean;
   onRecovered: () => void;
 }) {
-  const [mode, setMode] = useState<"login" | "signup" | "reset">("login");
+  const [mode, setMode] = useState<"login" | "signup" | "reset">(() => {
+    const params = new URLSearchParams(window.location.search);
+    return params.get("cadastro") === "1" || params.get("modo") === "signup"
+      ? "signup"
+      : "login";
+  });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -517,6 +522,11 @@ function Login({
               ? "Recuperar acesso"
               : "Entre no seu espaço"}
       </h1>
+      {!recovering && mode !== "reset" && (
+        <p className="notice">
+          <strong>Teste grátis por 14 dias</strong>, sem cartão de crédito.
+        </p>
+      )}
       <form onSubmit={submit} className="auth-form">
         <fieldset disabled={busy}>
           {!recovering && (
