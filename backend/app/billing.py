@@ -18,7 +18,7 @@ from app.models import Professional
 from app.profiles import TenantSession, User
 
 router = APIRouter(prefix="/api/v1/me/billing", tags=["assinatura"])
-webhook_router = APIRouter(prefix="/api/v1/billing/asaas", tags=["assinatura"])
+webhook_router = APIRouter(prefix="/api/v1/billing", tags=["assinatura"])
 
 
 class SubscribeInput(BaseModel):
@@ -375,12 +375,14 @@ def sync_billing(user: User, session: TenantSession, request: Request):
     return billing_status_payload(tenant, settings)
 
 
-@webhook_router.api_route("", methods=["GET", "HEAD"])
+@webhook_router.api_route("/asaas", methods=["GET", "HEAD"])
+@webhook_router.api_route("/webhook", methods=["GET", "HEAD"])
 def asaas_webhook_probe():
     return {"ok": True}
 
 
-@webhook_router.post("")
+@webhook_router.post("/asaas")
+@webhook_router.post("/webhook")
 async def asaas_webhook(request: Request):
     settings: Settings = request.app.state.settings
     if not settings.asaas_webhook_token:
