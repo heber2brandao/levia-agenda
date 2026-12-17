@@ -1,14 +1,15 @@
-from base64 import b64encode
 import re
 import unicodedata
+from base64 import b64encode
+from datetime import UTC, datetime, timedelta
 from typing import Annotated
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import delete, func, select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.auth import current_user
 from app.database import tenant_session
@@ -59,8 +60,15 @@ def save_profile(
     data: ProfileInput,
     user: User,
     session: TenantSession,
+    request: Request,
 ):
+    settings = request.app.state.settings
     values = data.model_dump(exclude={"working_periods"})
+    is_founder = bool(
+        data.email and str(data.email).lower() in {e.lower() for e in settings.founder_emails}
+    )
+    trial_inicio = datetime.now(UTC)
+    trial_fim = trial_inicio + timedelta(days=settings.trial_days)
     normalized = unicodedata.normalize("NFKD", data.studio_name).encode("ascii", "ignore").decode().lower()
     stem = re.sub(r"[^a-z0-9]+", "-", normalized).strip("-")[:70].rstrip("-") or "espaco"
     # Avoid ambiguity with the legacy UUID route.
@@ -71,12 +79,24 @@ def save_profile(
         pass
     for attempt in range(5):
         slug = stem if attempt == 0 else f"{stem}-{uuid4().hex[:8]}"
-        statement = insert(Professional).values(id=uuid4(), owner_id=user, public_slug=slug, **values)
+        statement = insert(Professional).values(
+            id=uuid4(),
+            owner_id=user,
+            public_slug=slug,
+            trial_inicio=trial_inicio,
+            trial_fim=trial_fim,
+            is_founder=is_founder,
+            locked_monthly_cents=settings.founder_price_cents if is_founder else None,
+            **values,
+        )
         # A later profile edit must never change a shared link.
         statement = statement.on_conflict_do_update(
             index_elements=[Professional.owner_id], set_={
                 **values, "updated_at": func.now(),
                 "public_slug": func.coalesce(Professional.public_slug, statement.excluded.public_slug),
+                "trial_inicio": func.coalesce(Professional.trial_inicio, statement.excluded.trial_inicio),
+                "trial_fim": func.coalesce(Professional.trial_fim, statement.excluded.trial_fim),
+                "is_founder": Professional.is_founder | is_founder,
             }
         ).returning(Professional)
         try:

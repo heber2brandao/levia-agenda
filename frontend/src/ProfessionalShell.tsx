@@ -9,9 +9,13 @@ import {
   Settings,
   Leaf,
   Wallet,
+  CreditCard,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { profileRequest, type AccountProfile } from "./lib/api";
+import { businessRequest } from "./lib/business";
+import type { BillingStatus } from "./BillingPanel";
+import BillingPanel from "./BillingPanel";
 import { supabase } from "./lib/supabase";
 import { StudioLogo } from "./components/AppearanceEditor";
 
@@ -22,6 +26,7 @@ const navigation = [
   { path: "/conta/clientes", label: "Clientes", icon: Users },
   { path: "/conta/faturamento", label: "Faturamento", icon: Wallet },
   { path: "/conta/perfil", label: "Meu espaço", icon: Settings },
+  { path: "/conta/plano", label: "Plano", icon: CreditCard },
 ];
 export default function ProfessionalShell({
   session,
@@ -31,6 +36,7 @@ export default function ProfessionalShell({
   children: ReactNode;
 }) {
   const [profile, setProfile] = useState<AccountProfile | null>(null),
+    [billing, setBilling] = useState<BillingStatus | null>(null),
     [error, setError] = useState("");
   const token = useRef(session.access_token);
   token.current = session.access_token;
@@ -40,6 +46,11 @@ export default function ProfessionalShell({
     profileRequest(token.current, c.signal)
       .then((p) => {
         if (!c.signal.aborted) setProfile(p);
+      })
+      .catch(() => {});
+    businessRequest<BillingStatus>("/me/billing", token.current, undefined, "GET", c.signal)
+      .then((b) => {
+        if (!c.signal.aborted) setBilling(b);
       })
       .catch(() => {});
     return () => c.abort();
@@ -93,7 +104,20 @@ export default function ProfessionalShell({
         </header>
         <main id="main-content" className="main">
           {error && <p role="alert">{error}</p>}
-          {children}
+          {billing &&
+            billing.trial_banner &&
+            billing.has_access &&
+            pathname !== "/conta/plano" && (
+              <p className="notice" role="status">
+                {billing.trial_banner}{" "}
+                <Link to="/conta/plano">Ver planos</Link>
+              </p>
+            )}
+          {billing && !billing.has_access ? (
+            <BillingPanel session={session} />
+          ) : (
+            children
+          )}
         </main>
         <footer>
           Levia Agenda <span>Feita para deixar seu dia mais leve.</span>

@@ -11,6 +11,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from app.availability import available_slots
+from app.billing import require_active_access
 from app.catalog import AvailabilityInput, get_availability, own_professional
 from app.google_ical import maybe_sync_google_calendar, sync_google_calendar
 from app.models import Client, ConsentEvent, Occupancy, Professional, Service, WorkingPeriod
@@ -212,8 +213,9 @@ def appointment_output(item, client=None):
 
 
 @router.post("/appointments", status_code=201)
-def create_appointment(data: BookingInput, user: User, session: TenantSession):
+def create_appointment(data: BookingInput, user: User, session: TenantSession, request: Request):
     tenant = own_professional(user, session, lock=True)
+    require_active_access(tenant, request.app.state.settings)
     item = book(data, tenant, session, "manual")
     return appointment_output(item, session.get(Client, item.client_id))
 
@@ -259,8 +261,11 @@ def owned_item(session, tenant, identifier):
 
 
 @router.put("/appointments/{identifier}/status")
-def change_status(identifier: UUID, data: StatusInput, user: User, session: TenantSession):
+def change_status(
+    identifier: UUID, data: StatusInput, user: User, session: TenantSession, request: Request
+):
     tenant = own_professional(user, session, lock=True)
+    require_active_access(tenant, request.app.state.settings)
     item = owned_item(session, tenant, identifier)
     if item.status == data.status:
         return {"status": item.status}
@@ -308,8 +313,11 @@ def change_payment(identifier: UUID, data: PaymentInput, user: User, session: Te
 
 
 @router.put("/appointments/{identifier}/reschedule")
-def reschedule(identifier: UUID, data: MoveInput, user: User, session: TenantSession):
+def reschedule(
+    identifier: UUID, data: MoveInput, user: User, session: TenantSession, request: Request
+):
     tenant = own_professional(user, session, lock=True)
+    require_active_access(tenant, request.app.state.settings)
     item = owned_item(session, tenant, identifier)
     if item.cancelled or item.status == "completed" or item.kind != "appointment":
         raise HTTPException(409, "Este atendimento não pode ser reagendado")
@@ -323,8 +331,9 @@ def reschedule(identifier: UUID, data: MoveInput, user: User, session: TenantSes
 
 
 @router.post("/google-calendar/sync")
-def manual_google_sync(user: User, session: TenantSession):
+def manual_google_sync(user: User, session: TenantSession, request: Request):
     tenant = own_professional(user, session, lock=True)
+    require_active_access(tenant, request.app.state.settings)
     if not tenant.google_ical_url:
         raise HTTPException(422, "Configure o link iCal do Google Agenda no seu perfil primeiro")
     try:
@@ -336,8 +345,9 @@ def manual_google_sync(user: User, session: TenantSession):
 
 
 @router.post("/blocks", status_code=201)
-def create_block(data: BlockInput, user: User, session: TenantSession):
+def create_block(data: BlockInput, user: User, session: TenantSession, request: Request):
     tenant = own_professional(user, session, lock=True)
+    require_active_access(tenant, request.app.state.settings)
     if data.starts_at < datetime.now(UTC) or not timedelta(
         0
     ) < data.ends_at - data.starts_at <= timedelta(days=31):
@@ -537,8 +547,13 @@ PublicContext = Annotated[tuple, Depends(public_session, scope="function")]
 
 
 @public.get("/{tenant_id}")
-def public_profile(context: PublicContext):
+def public_profile(context: PublicContext, request: Request):
     session, tenant = context
+    require_active_access(
+        tenant,
+        request.app.state.settings,
+        "Agendamentos temporariamente indisponíveis para este espaço.",
+    )
     services = session.scalars(
         select(Service)
         .where(Service.tenant_id == tenant.id, Service.active.is_(True))
@@ -567,16 +582,26 @@ def public_profile(context: PublicContext):
 
 
 @public.post("/{tenant_id}/availability")
-def public_availability(data: AvailabilityInput, context: PublicContext):
+def public_availability(data: AvailabilityInput, context: PublicContext, request: Request):
     session, tenant = context
+    require_active_access(
+        tenant,
+        request.app.state.settings,
+        "Agendamentos temporariamente indisponíveis para este espaço.",
+    )
     maybe_sync_google_calendar(session, tenant)
     return get_availability(data, tenant.owner_id, session)
 
 
 @public.post("/{tenant_id}/appointments", status_code=201)
-def public_book(data: BookingInput, context: PublicContext):
+def public_book(data: BookingInput, context: PublicContext, request: Request):
     session, tenant = context
     tenant = own_professional(tenant.owner_id, session, lock=True)
+    require_active_access(
+        tenant,
+        request.app.state.settings,
+        "Agendamentos temporariamente indisponíveis para este espaço.",
+    )
     item = book(data, tenant, session, "public")
     # Do not disclose customer data, even on idempotent repeats.
     return {

@@ -4,6 +4,7 @@ import ProfessionalBusiness from "./ProfessionalBusiness";
 import ProfessionalShell from "./ProfessionalShell";
 import LogoEditor from "./LogoEditor";
 import ConnectedCatalog from "./ConnectedCatalog";
+import BillingPanel from "./BillingPanel";
 import type { Session } from "@supabase/supabase-js";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -639,6 +640,8 @@ export default function AccountApp() {
           </>
         ) : pathname === "/conta/servicos" ? (
           <ConnectedCatalog session={session} />
+        ) : pathname === "/conta/plano" ? (
+          <BillingPanel session={session} />
         ) : (
           <ProfessionalBusiness
             key={section}

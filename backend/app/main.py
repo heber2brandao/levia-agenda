@@ -11,6 +11,8 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.auth import TokenVerifier
+from app.billing import router as billing_router
+from app.billing import webhook_router as billing_webhook_router
 from app.bookings import public as public_router
 from app.bookings import router as bookings_router
 from app.catalog import router as catalog_router
@@ -78,6 +80,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(logos_router)
     app.include_router(bookings_router)
     app.include_router(public_router)
+    app.include_router(billing_router)
+    app.include_router(billing_webhook_router)
 
     @app.exception_handler(RequestValidationError)
     async def invalid_request(request, exc):

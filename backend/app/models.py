@@ -32,6 +32,14 @@ class Professional(Base):
         CheckConstraint("background_color ~ '^#[0-9a-fA-F]{6}$'", name="background_color_hex"),
         CheckConstraint("logo_png IS NULL OR octet_length(logo_png) <= 270000", name="logo_size"),
         CheckConstraint("deposit_percent BETWEEN 0 AND 100", name="professional_deposit_percent"),
+        CheckConstraint(
+            "subscription_status IN ('trial','active','past_due','canceled')",
+            name="professional_subscription_status",
+        ),
+        CheckConstraint(
+            "plan_code IN ('trial','founder_monthly','monthly','annual_card','annual_pix')",
+            name="professional_plan_code",
+        ),
         {"schema": "levia"},
     )
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)
@@ -51,6 +59,25 @@ class Professional(Base):
     pix_holder_name: Mapped[str | None] = mapped_column(String(100))
     google_ical_url: Mapped[str | None] = mapped_column(String(500))
     google_ical_synced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    trial_inicio: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    trial_fim: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    isenta_trial: Mapped[bool] = mapped_column(default=False, server_default="false")
+    assinatura_ativa: Mapped[bool] = mapped_column(default=False, server_default="false")
+    subscription_status: Mapped[str] = mapped_column(
+        String(20), default="trial", server_default="trial"
+    )
+    plan_code: Mapped[str] = mapped_column(
+        String(30), default="trial", server_default="trial"
+    )
+    locked_monthly_cents: Mapped[int | None]
+    current_period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    is_founder: Mapped[bool] = mapped_column(default=False, server_default="false")
+    asaas_customer_id: Mapped[str | None] = mapped_column(String(64))
+    asaas_subscription_id: Mapped[str | None] = mapped_column(String(64))
+    asaas_payment_id: Mapped[str | None] = mapped_column(String(64))
+    last_invoice_url: Mapped[str | None] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 

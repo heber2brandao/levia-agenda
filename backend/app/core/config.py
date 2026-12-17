@@ -27,6 +27,20 @@ class Settings(BaseSettings):
     email_unsubscribe_secret: SecretStr | None = None
     worker_owner_ids: list[UUID] = []
     worker_poll_seconds: int = 30
+    asaas_api_key: SecretStr | None = None
+    asaas_webhook_token: SecretStr | None = None
+    asaas_sandbox: bool = True
+    trial_days: int = 14
+    monthly_price_cents: int = 2990
+    founder_price_cents: int = 1990
+    annual_card_cents: int = 29880
+    annual_pix_cents: int = 26900
+    billing_exempt_owner_ids: list[UUID] = []
+    founder_emails: list[str] = []
+    asaas_link_monthly: str = ""
+    asaas_link_annual_card: str = ""
+    asaas_link_annual_pix: str = ""
+    asaas_link_founder: str = ""
 
     @model_validator(mode="after")
     def validate_security_config(self):

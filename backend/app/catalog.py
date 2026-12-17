@@ -3,11 +3,12 @@ from typing import Annotated
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import func, select
 
 from app.availability import available_slots
+from app.billing import require_active_access
 from app.models import Occupancy, Professional, Service, WorkingPeriod
 from app.profiles import TenantSession, User
 
@@ -102,8 +103,9 @@ def list_services(
 
 
 @router.post("/services", response_model=ServiceOutput, status_code=201)
-def create_service(data: ServiceInput, user: User, session: TenantSession):
+def create_service(data: ServiceInput, user: User, session: TenantSession, request: Request):
     tenant = own_professional(user, session, lock=True)
+    require_active_access(tenant, request.app.state.settings)
     count = session.scalar(
         select(func.count()).select_from(Service).where(Service.tenant_id == tenant.id)
     )
@@ -116,8 +118,11 @@ def create_service(data: ServiceInput, user: User, session: TenantSession):
 
 
 @router.put("/services/{service_id}", response_model=ServiceOutput)
-def update_service(service_id: UUID, data: ServiceInput, user: User, session: TenantSession):
+def update_service(
+    service_id: UUID, data: ServiceInput, user: User, session: TenantSession, request: Request
+):
     tenant = own_professional(user, session, lock=True)
+    require_active_access(tenant, request.app.state.settings)
     service = session.scalar(
         select(Service).where(Service.tenant_id == tenant.id, Service.id == service_id)
     )
